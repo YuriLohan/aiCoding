@@ -94,6 +94,12 @@ if (instalarDesc && descPreset && fs.existsSync(descPreset) && (!fs.existsSync(d
   fs.copyFileSync(descPreset, descArq);
   ok('.ai/pr-description.projeto.md (padrão de descrição do projeto)');
 } else if (instalarDesc && fs.existsSync(descArq)) info('.ai/pr-description.projeto.md já existe: mantido');
+const exArq = path.join(repo, '.ai', 'pr-description.exemplo.md');
+const exPreset = preset ? path.join(aqui, 'pr-description', 'presets', `${preset}.exemplo.md`) : null;
+if (instalarDesc && exPreset && fs.existsSync(exPreset) && (!fs.existsSync(exArq) || recriar)) {
+  fs.copyFileSync(exPreset, exArq);
+  ok('.ai/pr-description.exemplo.md (PR de referência do projeto)');
+} else if (instalarDesc && fs.existsSync(exArq)) info('.ai/pr-description.exemplo.md já existe: mantido');
 
 // 3. fora do git (só nesta máquina)
 const exclude = path.join(repo, '.git', 'info', 'exclude');

@@ -272,7 +272,7 @@ aiCoding/
 │   │   ├── SKILL.md
 │   │   ├── template.md        ← formato do arquivo gerado
 │   │   └── scripts/descricao.mjs  ← coleta tudo desde a branch-mãe (sem IA)
-│   └── presets/ion.projeto.md ← padrão de descrição do Ion
+│   └── presets/               ← ion.projeto.md (padrão) e ion.exemplo.md (PR de referência)
 └── pr-review/
     ├── instalar.mjs           ← atalho: instala só a pr-review
     ├── skill/                 ← vira .github/skills/pr-review/ no projeto
@@ -347,6 +347,6 @@ Depois de novos commits, rode de novo: a descrição é reescrita por inteiro a 
 Dois arquivos opcionais em `.ai/` (fora do git):
 
 - `pr-description.projeto.md`: idioma, estilo do título, seções e particularidades do projeto. O preset `ion` já instala um.
-- `pr-description.exemplo.md`: cole aqui o corpo de uma PR sua que você considera a referência. A skill copia a estrutura e o tom.
+- `pr-description.exemplo.md`: o corpo de uma PR sua que você considera a referência. A skill copia a estrutura e o tom.
 
-O padrão do preset `ion` foi inferido de três PRs abertas e **precisa ser calibrado** com uma PR de referência (arquivo acima).
+O preset `ion` já instala os dois, com a PR da DSJA-75 como exemplo (`pr-description/presets/ion.exemplo.md`). Para outro projeto, crie o seu `<preset>.projeto.md` e `<preset>.exemplo.md` em `pr-description/presets/`.
