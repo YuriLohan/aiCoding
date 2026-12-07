@@ -1,0 +1,19 @@
+{
+  "nome": "ion",
+  "branchPrincipal": "main",
+  "hierarquia": {
+    "padraoTask": "^[A-Z][A-Z0-9]+-\\d+$",
+    "paisPermitidos": { "release/": ["{principal}"], "feature/": ["release/", "{principal}"] }
+  },
+  "codigoPrincipal": "projects/ion/src/lib/",
+  "apiPublica": "projects/ion/src/public-api.ts",
+  "estilosTokens": "projects/ion/src/styles/",
+  "altoRisco": ["package.json", "projects/ion/src/public-api.ts", "projects/ion/src/lib/core/types/"],
+  "vitrine": ["projects/ion-test-app/"],
+  "excluir": [],
+  "resumirComoContagem": [{ "caminho": "projects/ion/src/lib/icon/svgs/iconsText", "nome": "ícones (dados SVG)" }],
+  "regrasDesativadas": [],
+  "regrasDoProjeto": ["CLAUDE.md", ".cursor/rules/angular-components.mdc", ".cursor/rules/styling.mdc", ".cursor/rules/testing.mdc", ".cursor/rules/storybook.mdc"],
+  "testes": "npx jest --silent --testPathPatterns={alvo}",
+  "e2e": { "habilitado": true, "angularProjeto": "ion-test-app", "comando": null, "porta": 4200, "galeria": "projects/ion-test-app/src/" }
+}
