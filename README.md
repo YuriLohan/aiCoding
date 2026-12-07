@@ -2,7 +2,10 @@
 
 Ferramentas de IA para o dia a dia de desenvolvimento, para levar de um projeto para outro.
 
-Hoje o repositório tem uma ferramenta: **pr-review**, uma revisão de PR feita pelo GitHub Copilot no VS Code, pensada para projetos **Angular**. Ela gasta poucos tokens porque faz a parte mecânica com scripts e só usa IA onde precisa de julgamento.
+Hoje o repositório tem duas ferramentas para o GitHub Copilot no VS Code, pensadas para projetos **Angular**. As duas gastam poucos tokens porque fazem a parte mecânica com scripts e só usam IA onde precisa de julgamento:
+
+- **pr-review** (`/pr-review`): revisa a branch contra a branch-mãe e grava um relatório com veredito.
+- **pr-description** (`/pr-description`): escreve o título e a descrição da PR cobrindo **tudo** que a branch fez desde a branch-mãe. Veja a [seção 11](#11-pr-description-descrição-de-pr).
 
 ---
 
@@ -18,6 +21,7 @@ Hoje o repositório tem uma ferramenta: **pr-review**, uma revisão de PR feita 
 8. [Atualizar a ferramenta](#8-atualizar-a-ferramenta)
 9. [Problemas comuns](#9-problemas-comuns)
 10. [Estrutura deste repositório](#10-estrutura-deste-repositório)
+11. [pr-description: descrição de PR](#11-pr-description-descrição-de-pr)
 
 ---
 
@@ -98,14 +102,16 @@ Tem que ser a **raiz** do repositório (a pasta que tem o `.git` e o `angular.js
 Num projeto novo, deixe o instalador detectar tudo sozinho:
 
 ```powershell
-node ..\aiCoding\pr-review\instalar.mjs
+node ..\aiCoding\instalar.mjs
 ```
 
 Ajuste o caminho `..\aiCoding` se você clonou em outro lugar. Se o projeto já tiver um preset (veja a [seção 7](#7-presets-projetos-já-configurados)), use:
 
 ```powershell
-node ..\aiCoding\pr-review\instalar.mjs --preset=ion
+node ..\aiCoding\instalar.mjs --preset=ion
 ```
+
+O instalador instala **as duas skills** por padrão. Para instalar só uma, use `--skills=pr-review` ou `--skills=pr-description`. (O comando antigo `pr-review\instalar.mjs` continua funcionando e instala só a pr-review.)
 
 O instalador:
 
@@ -223,7 +229,7 @@ Hoje existe o preset **`ion`** (design system Angular da Brisanet).
 cd ~\Documents\aiCoding
 git pull
 cd ~\Documents\<pasta-do-projeto>
-node ..\aiCoding\pr-review\instalar.mjs
+node ..\aiCoding\instalar.mjs
 ```
 
 A skill e os agentes são substituídos. A sua config (`.ai/pr-review.config.json`) e as revisões em `.ai/responses/` são mantidas. Para refazer a config, use `--recriar-config`.
@@ -260,8 +266,15 @@ Está certo. O teste funcional confere o comportamento no navegador; ele não su
 ```
 aiCoding/
 ├── README.md                  ← este guia
+├── instalar.mjs               ← instala as skills num projeto (rode na raiz do projeto)
+├── pr-description/
+│   ├── skill/                 ← vira .github/skills/pr-description/ no projeto
+│   │   ├── SKILL.md
+│   │   ├── template.md        ← formato do arquivo gerado
+│   │   └── scripts/descricao.mjs  ← coleta tudo desde a branch-mãe (sem IA)
+│   └── presets/ion.projeto.md ← padrão de descrição do Ion
 └── pr-review/
-    ├── instalar.mjs           ← instala num projeto (rode na raiz do projeto)
+    ├── instalar.mjs           ← atalho: instala só a pr-review
     ├── skill/                 ← vira .github/skills/pr-review/ no projeto
     │   ├── SKILL.md           ← instruções das etapas para o Copilot
     │   ├── checklist.md       ← o que a revisão profunda procura (Angular)
@@ -283,11 +296,57 @@ aiCoding/
 
 ```
 <projeto>/
-├── .github/skills/pr-review/    ← a skill
+├── .github/skills/pr-review/    ← a skill de revisão
+├── .github/skills/pr-description/ ← a skill de descrição
 ├── .github/agents/pr-*.agent.md ← os subagentes
 └── .ai/
     ├── pr-review.config.json    ← config do projeto
     ├── pr-review.projeto.md     ← checklist do projeto (opcional)
+    ├── pr-description.projeto.md ← padrão de descrição do projeto (opcional)
+    ├── descriptions/<branch>.md ← as descrições de PR geradas
     ├── responses/<branch>.md    ← os relatórios de revisão
     └── e2e/                     ← Playwright, specs e resultados do teste funcional
 ```
+
+---
+
+## 11. pr-description: descrição de PR
+
+### O que ela faz
+
+Na branch da task, você digita `/pr-description` no chat do Copilot (modo Agent) e recebe `.ai/descriptions/<branch>.md` com o **título** e o **corpo** da PR, prontos para colar no GitHub.
+
+A diferença para escrever "pelo último commit": a descrição cobre **o trabalho inteiro da branch desde a branch-mãe**. Mesmo que você tenha empilhado 27 commits, merges da base e correções, quem abre a PR vê uma descrição do resultado, não do histórico.
+
+### Como gasta pouco
+
+1. Um script (`descricao.mjs`, sem IA) detecta a branch-mãe, calcula o diff do `merge-base` até o HEAD, agrupa os arquivos por tipo e extrai sinais de contrato: inputs/outputs novos ou removidos, tokens CSS, `public-api.ts`, dependências e quantos casos de teste mudaram.
+2. A IA lê só esse contexto (alguns milhares de tokens) e escreve. Não precisa de subagentes nem de modelo caro; o modelo padrão do Copilot basta.
+3. O script nunca é incremental: roda sempre a branch inteira, para a descrição nunca ficar com cara de "atualização".
+
+### Comandos
+
+| Comando | O que faz |
+|---|---|
+| `/pr-description` | Descreve a branch atual |
+| `/pr-description DSJA-75` | Descreve outra branch sem dar checkout |
+| `/pr-description base=DSJA-74` | Força a branch-mãe, quando a detecção errar |
+
+Depois de novos commits, rode de novo: a descrição é reescrita por inteiro a partir da anterior. O cabeçalho do arquivo guarda o `head_sha`, então dá para ver se está defasada.
+
+### O que ela não faz
+
+- Não inventa. Quando falta algo que só você sabe (motivo da task, link do design, prints, resultado do teste manual), escreve `⚠️ confirmar:` e pergunta. A resposta do chat lista essas pendências.
+- Não gera prints nem vídeos; deixa o espaço marcado com o que vale capturar.
+- Não abre nem edita a PR no GitHub. Você cola o texto.
+- Se a branch não tem nenhum spec alterado, diz isso na seção de testes, sem suavizar.
+- Se existir revisão da `pr-review` para a branch, traz os achados importantes ainda abertos como "problemas conhecidos".
+
+### Adaptar ao padrão do projeto
+
+Dois arquivos opcionais em `.ai/` (fora do git):
+
+- `pr-description.projeto.md`: idioma, estilo do título, seções e particularidades do projeto. O preset `ion` já instala um.
+- `pr-description.exemplo.md`: cole aqui o corpo de uma PR sua que você considera a referência. A skill copia a estrutura e o tom.
+
+O padrão do preset `ion` foi inferido de três PRs abertas e **precisa ser calibrado** com uma PR de referência (arquivo acima).
