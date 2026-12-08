@@ -86,7 +86,7 @@ Escolha uma pasta fora dos seus projetos, por exemplo `Documents`:
 
 ```powershell
 cd ~\Documents
-git clone https://github.com/<seu-usuario>/aiCoding.git
+git clone https://github.com/YuriLohan/aiCoding.git
 ```
 
 Você só faz isso uma vez. Esta cópia serve para instalar em quantos projetos quiser.
