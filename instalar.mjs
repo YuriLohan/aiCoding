@@ -3,7 +3,7 @@
  * Instala as skills do aiCoding (Copilot no VS Code) num repositório, somente nesta máquina.
  *
  * Uso, a partir da RAIZ do repositório que vai receber as skills:
- *   node <caminho-do-aiCoding>/instalar.mjs [--skills=pr-review,pr-description] [--preset=<nome>] [--recriar-config] [--remover-antigo]
+ *   node <caminho-do-aiCoding>/instalar.mjs [--skills=pr-review,pr-description,commit-msg] [--preset=<nome>] [--recriar-config] [--remover-antigo]
  *
  *   --skills=<lista>   quais instalar (padrão: todas). Ex.: --skills=pr-description
  *   --preset=<nome>    usa presets/<nome>.json (e presets/<nome>.projeto.md, se existir) em vez da detecção automática
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { detectarConfig, ARQUIVO_CONFIG, ARQUIVO_PROJETO } from './pr-review/skill/scripts/config.mjs';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
-const DISPONIVEIS = ['pr-review', 'pr-description'];
+const DISPONIVEIS = ['pr-review', 'pr-description', 'commit-msg'];
 const args = process.argv.slice(2);
 const skillsArg = (args.find((a) => a.startsWith('--skills=')) || '').split('=')[1];
 const skills = skillsArg ? skillsArg.split(',').map((x) => x.trim()).filter(Boolean) : DISPONIVEIS;
@@ -41,6 +41,7 @@ console.log(`\nInstalando ${skills.join(' + ')} em ${repo}\n`);
 
 const instalarPr = skills.includes('pr-review');
 const instalarDesc = skills.includes('pr-description');
+const instalarCommit = skills.includes('commit-msg');
 const pastaSkill = (nome) => path.join(repo, '.github', 'skills', nome);
 let agentes = [];
 
@@ -61,10 +62,19 @@ if (instalarDesc) {
   ok('.github/skills/pr-description/  (SKILL.md, template.md, scripts/)');
 }
 
+if (instalarCommit) {
+  fs.rmSync(pastaSkill('commit-msg'), { recursive: true, force: true });
+  fs.cpSync(path.join(aqui, 'commit-msg', 'skill'), pastaSkill('commit-msg'), { recursive: true });
+  ok('.github/skills/commit-msg/  (SKILL.md, scripts/staged.mjs)');
+}
+
 // 2. configuração do projeto
 fs.mkdirSync(path.join(repo, '.ai', 'responses'), { recursive: true });
 const cfgArq = path.join(repo, ARQUIVO_CONFIG);
-if (fs.existsSync(cfgArq) && !recriar) {
+const precisaConfig = instalarPr || instalarDesc;
+if (!precisaConfig) {
+  // commit-msg não usa a config do projeto
+} else if (fs.existsSync(cfgArq) && !recriar) {
   info(`${ARQUIVO_CONFIG} já existe: mantido (use --recriar-config para refazer)`);
 } else if (preset) {
   const p = path.join(aqui, 'pr-review', 'presets', `${preset}.json`);
@@ -101,11 +111,44 @@ if (instalarDesc && exPreset && fs.existsSync(exPreset) && (!fs.existsSync(exArq
   ok('.ai/pr-description.exemplo.md (PR de referência do projeto)');
 } else if (instalarDesc && fs.existsSync(exArq)) info('.ai/pr-description.exemplo.md já existe: mantido');
 
+// 2b. commit-msg: instruções do botão ✨ do Source Control, com o estilo detectado no histórico
+let settingsCriado = false;
+if (instalarCommit) {
+  const instrArq = path.join(repo, '.ai', 'commit-instructions.md');
+  if (!fs.existsSync(instrArq) || recriar) {
+    const estilo = detectarEstiloCommit(repo);
+    const modelo = fs.readFileSync(path.join(aqui, 'commit-msg', 'instrucoes-padrao.md'), 'utf8');
+    fs.mkdirSync(path.dirname(instrArq), { recursive: true });
+    fs.writeFileSync(instrArq, modelo.replace('{{ESTILO}}', estilo));
+    ok('.ai/commit-instructions.md (estilo detectado nos últimos commits; edite à vontade)');
+  } else info('.ai/commit-instructions.md já existe: mantido');
+
+  const chave = 'github.copilot.chat.commitMessageGeneration.instructions';
+  const valor = [{ file: '.ai/commit-instructions.md' }];
+  const setArq = path.join(repo, '.vscode', 'settings.json');
+  const rastreado = (() => { try { execFileSync('git', ['ls-files', '--error-unmatch', '.vscode/settings.json'], { cwd: repo, stdio: 'ignore' }); return true; } catch { return false; } })();
+  const trecho = `"${chave}": [ { "file": ".ai/commit-instructions.md" } ]`;
+  if (!fs.existsSync(setArq)) {
+    fs.mkdirSync(path.dirname(setArq), { recursive: true });
+    fs.writeFileSync(setArq, JSON.stringify({ [chave]: valor }, null, 2) + '\n');
+    settingsCriado = true;
+    ok('.vscode/settings.json criado: o botão ✨ do Source Control passa a seguir .ai/commit-instructions.md');
+  } else {
+    const txt = fs.readFileSync(setArq, 'utf8');
+    let json = null; try { json = JSON.parse(txt); } catch {}
+    if (txt.includes(chave)) info('.vscode/settings.json já tem as instruções de commit: mantido');
+    else if (json && !rastreado) {
+      json[chave] = valor; fs.writeFileSync(setArq, JSON.stringify(json, null, 2) + '\n');
+      ok('.vscode/settings.json: instruções de commit adicionadas');
+    } else info(`.vscode/settings.json ${rastreado ? 'é versionado pelo time' : 'tem comentários'}: não mexi. Para ligar o botão ✨ às instruções, adicione em Settings (JSON) do usuário ou do workspace:\n      ${trecho}`);
+  }
+}
+
 // 3. fora do git (só nesta máquina)
 const exclude = path.join(repo, '.git', 'info', 'exclude');
 fs.mkdirSync(path.dirname(exclude), { recursive: true });
 const atual = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
-const linhas = [...(instalarPr ? ['.github/skills/pr-review/'] : []), ...(instalarDesc ? ['.github/skills/pr-description/'] : []), ...agentes.map((a) => `.github/agents/${a}`), '.ai/'];
+const linhas = [...(instalarPr ? ['.github/skills/pr-review/'] : []), ...(instalarDesc ? ['.github/skills/pr-description/'] : []), ...(instalarCommit ? ['.github/skills/commit-msg/'] : []), ...(settingsCriado ? ['.vscode/settings.json'] : []), ...agentes.map((a) => `.github/agents/${a}`), '.ai/'];
 const faltando = linhas.filter((l) => !atual.split(/\r?\n/).includes(l));
 if (faltando.length) fs.appendFileSync(exclude, `\n# aiCoding (skills locais, não versionadas)\n${faltando.join('\n')}\n`);
 ok('.git/info/exclude: nada disso aparece no git status');
@@ -121,7 +164,34 @@ if (instalarPr && antigos.length && removerAntigo) {
 
 console.log(`
 Pronto. Próximos passos:
-  1. Confira ${ARQUIVO_CONFIG}${instalarPr ? '' : ' (criado para a pr-description também)'}: pastas, branch principal, vitrine. É o único arquivo que muda de um projeto para outro.
+  1. ${precisaConfig ? `Confira ${ARQUIVO_CONFIG}: pastas, branch principal, vitrine. É o único arquivo que muda de um projeto para outro.` : 'Confira .ai/commit-instructions.md: é o estilo que o Copilot vai seguir nos commits.'}
   2. Recarregue o VS Code (Ctrl+Shift+P → "Developer: Reload Window").
-  3. No chat do Copilot, em modo Agent:${instalarPr ? '  /pr-review' : ''}${instalarDesc ? '  /pr-description' : ''}
+  3. No chat do Copilot, em modo Agent:${instalarPr ? '  /pr-review' : ''}${instalarDesc ? '  /pr-description' : ''}${instalarCommit ? '  /commit-msg  (ou o botão ✨ no Source Control)' : ''}
 `);
+
+// Lê os últimos commits sem merge e descreve o estilo em português para as instruções.
+function detectarEstiloCommit(repo) {
+  let subs = [];
+  try { subs = execFileSync('git', ['log', '--no-merges', '--format=%s', '-150'], { cwd: repo, encoding: 'utf8' }).split('\n').filter(Boolean); } catch {}
+  subs = subs.filter((x) => !/^(Merge|Revert|Apply .*suggestions)/.test(x));
+  if (subs.length < 5) return 'Histórico curto: use Conventional Commits (`feat: ...`, `fix: ...`, `refactor: ...`), em inglês, minúsculo.';
+  const pct = (f) => subs.filter(f).length / subs.length;
+  const conv = pct((x) => /^(feat|fix|chore|docs|style|refactor|perf|test|build|ci)(\([^)]+\))?!?:/.test(x));
+  const ticket = pct((x) => /^\[[A-Z][A-Z0-9]+-\d+\]/.test(x));
+  const minusc = pct((x) => /^(\[[^\]]+\]\s*)?[a-z]/.test(x.replace(/^\w+(\([^)]+\))?!?:\s*/, '')));
+  const pt = pct((x) => /\b(adiciona|corrige|ajusta|remove[r]?|atualiza|cria|melhora|corrigido|adicionado|ajuste|correção)\b/i.test(x));
+  const verbos = {};
+  for (const x of subs) { const v = x.replace(/^\[[^\]]+\]\s*/, '').replace(/^\w+(\([^)]+\))?!?:\s*/, '').split(/\s+/)[0].toLowerCase(); verbos[v] = (verbos[v] || 0) + 1; }
+  const top = Object.entries(verbos).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([v]) => v);
+  const ex = [...new Set(subs)].slice(0, 8).map((x) => `  - ${x}`).join('\n');
+  const linhas = [
+    `Estilo deste projeto (detectado em ${subs.length} commits):`,
+    `- Idioma: ${pt > 0.3 ? 'português' : 'inglês'}.`,
+    conv > 0.4 ? '- Formato Conventional Commits: `tipo(escopo): descrição`.' : '- Sem prefixo de tipo (não use `feat:`/`fix:`). Comece direto pelo verbo.',
+    ticket > 0.4 ? '- Prefixe com o ticket da branch: `[TICKET] ...`.' : ticket > 0.05 ? '- O ticket `[TICKET]` só aparece em commits que fecham/entregam a task; nos demais, não use.' : '',
+    `- ${minusc > 0.6 ? 'Tudo em minúsculo' : 'Primeira letra maiúscula'}, verbo no imperativo. Verbos mais usados: ${top.join(', ')}.`,
+    '- Nomes de componentes/símbolos como aparecem no código (ex.: `datePicker`, `clearButton`).',
+    'Exemplos reais:', ex,
+  ];
+  return linhas.filter(Boolean).join('\n');
+}

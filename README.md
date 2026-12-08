@@ -2,10 +2,11 @@
 
 Ferramentas de IA para o dia a dia de desenvolvimento, para levar de um projeto para outro.
 
-Hoje o repositório tem duas ferramentas para o GitHub Copilot no VS Code, pensadas para projetos **Angular**. As duas gastam poucos tokens porque fazem a parte mecânica com scripts e só usam IA onde precisa de julgamento:
+Hoje o repositório tem três ferramentas para o GitHub Copilot no VS Code, pensadas para projetos **Angular**. As três gastam poucos tokens porque fazem a parte mecânica com scripts e só usam IA onde precisa de julgamento:
 
 - **pr-review** (`/pr-review`): revisa a branch contra a branch-mãe e grava um relatório com veredito.
 - **pr-description** (`/pr-description`): escreve o título e a descrição da PR cobrindo **tudo** que a branch fez desde a branch-mãe. Veja a [seção 11](#11-pr-description-descrição-de-pr).
+- **commit-msg** (botão ✨ do Source Control ou `/commit-msg`): sugere a mensagem de commit das mudanças staged, no estilo do projeto. Veja a [seção 12](#12-commit-msg-mensagens-de-commit).
 
 ---
 
@@ -22,6 +23,7 @@ Hoje o repositório tem duas ferramentas para o GitHub Copilot no VS Code, pensa
 9. [Problemas comuns](#9-problemas-comuns)
 10. [Estrutura deste repositório](#10-estrutura-deste-repositório)
 11. [pr-description: descrição de PR](#11-pr-description-descrição-de-pr)
+12. [commit-msg: mensagens de commit](#12-commit-msg-mensagens-de-commit)
 
 ---
 
@@ -111,7 +113,7 @@ Ajuste o caminho `..\aiCoding` se você clonou em outro lugar. Se o projeto já 
 node ..\aiCoding\instalar.mjs --preset=ion
 ```
 
-O instalador instala **as duas skills** por padrão. Para instalar só uma, use `--skills=pr-review` ou `--skills=pr-description`. (O comando antigo `pr-review\instalar.mjs` continua funcionando e instala só a pr-review.)
+O instalador instala **todas as skills** por padrão. Para escolher, use `--skills=` com uma lista, por exemplo `--skills=pr-description,commit-msg`. (O comando antigo `pr-review\instalar.mjs` continua funcionando e instala só a pr-review.)
 
 O instalador:
 
@@ -267,6 +269,9 @@ Está certo. O teste funcional confere o comportamento no navegador; ele não su
 aiCoding/
 ├── README.md                  ← este guia
 ├── instalar.mjs               ← instala as skills num projeto (rode na raiz do projeto)
+├── commit-msg/
+│   ├── skill/                 ← vira .github/skills/commit-msg/ (SKILL.md, scripts/staged.mjs)
+│   └── instrucoes-padrao.md   ← modelo de .ai/commit-instructions.md
 ├── pr-description/
 │   ├── skill/                 ← vira .github/skills/pr-description/ no projeto
 │   │   ├── SKILL.md
@@ -350,3 +355,25 @@ Dois arquivos opcionais em `.ai/` (fora do git):
 - `pr-description.exemplo.md`: o corpo de uma PR sua que você considera a referência. A skill copia a estrutura e o tom.
 
 O preset `ion` já instala os dois, com a PR da DSJA-75 como exemplo (`pr-description/presets/ion.exemplo.md`). Para outro projeto, crie o seu `<preset>.projeto.md` e `<preset>.exemplo.md` em `pr-description/presets/`.
+
+---
+
+## 12. commit-msg: mensagens de commit
+
+### Duas formas de usar
+
+**1. Botão ✨ no Source Control (o caminho do dia a dia, custo zero extra).** O Copilot já gera mensagem de commit pelo ícone de brilho no campo de mensagem. O instalador liga esse botão a um arquivo de regras do projeto, `.ai/commit-instructions.md`, pela configuração `github.copilot.chat.commitMessageGeneration.instructions`. Dê `git add` (ou o `+` nos arquivos), clique no ✨, revise e commite.
+
+**2. `/commit-msg` no chat (quando quer opções).** Um script resume só o que está staged (arquivos, tamanho, diff com limite de ~6k tokens e seus últimos commits como exemplo de estilo). A IA devolve 3 opções, avisa se há arquivos modificados fora do stage e, se o commit mistura várias áreas, sugere como dividir. Ela não commita: você escolhe e cola.
+
+### O estilo
+
+Na instalação, o script lê os últimos ~150 commits e escreve `.ai/commit-instructions.md` com o estilo encontrado: idioma, se usa Conventional Commits ou não, se usa `[TICKET]`, caixa, verbos mais comuns e exemplos reais. No Ion, por exemplo, ele detecta inglês, minúsculo, sem prefixo de tipo, começando por `fix`/`add`/`remove`/`update`. Edite o arquivo à vontade; ele não é sobrescrito numa reinstalação (só com `--recriar-config`).
+
+### settings.json
+
+- Se o projeto não tem `.vscode/settings.json`, o instalador cria um só com essa configuração e o coloca no `.git/info/exclude`.
+- Se já existe e não é versionado, ele adiciona a chave.
+- Se é versionado pelo time (ou tem comentários), ele não mexe e imprime o trecho para você colar nas suas Settings (JSON).
+
+Se o botão ✨ parecer ignorar as regras, recarregue a janela. Há relatos de o VS Code às vezes não aplicar as instruções; nesse caso use `/commit-msg`.
